@@ -1,3 +1,65 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  html { scroll-behavior: smooth; }
+  body { @apply bg-cream font-sans text-walnut antialiased; }
+  h1, h2, h3 { @apply font-serif; }
+}
+
+@layer components {
+  .field-label { @apply mb-2 flex items-center gap-2 text-sm font-semibold text-sage-dark; }
+  .field-input {
+    @apply w-full rounded-2xl border border-walnut/20 bg-white px-4 py-3.5 text-walnut transition
+           placeholder:text-walnut/40 focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage/40;
+  }
+  .btn-primary {
+    @apply w-full rounded-2xl bg-glow px-4 py-4 text-lg font-bold text-white shadow-lg shadow-glow/30 transition
+           hover:bg-glow-dark focus:outline-none focus:ring-2 focus:ring-glow/50 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-secondary {
+    @apply w-full rounded-2xl bg-walnut px-4 py-4 text-lg font-bold text-white transition hover:bg-walnut-dark;
+  }
+  .alert-error { @apply rounded-2xl border border-red-200 bg-red-50 p-3 text-sm text-red-700; }
+  .alert-success { @apply rounded-2xl border border-sage/40 bg-sage-light p-3 text-sm text-sage-dark; }
+}
+
+/* ---------- Availability calendar (react-datepicker) ---------- */
+.gh-calendar .react-datepicker {
+  width: 100%; font-family: inherit; background: #fff; overflow: hidden;
+  border: 1px solid rgba(90, 62, 43, .15); border-radius: 1.25rem;
+}
+.gh-calendar .react-datepicker__month-container { width: 100%; float: none; }
+.gh-calendar .react-datepicker__header {
+  background: #F4EFE3; border-bottom: 1px solid rgba(90, 62, 43, .08); padding-top: 14px;
+}
+.gh-calendar .react-datepicker__current-month {
+  font-family: 'Playfair Display', Georgia, serif; font-size: 1.05rem; color: #5A3E2B;
+}
+.gh-calendar .react-datepicker__day-names,
+.gh-calendar .react-datepicker__week { display: flex; justify-content: space-around; }
+.gh-calendar .react-datepicker__day-name { color: #6B8E4E; font-weight: 600; width: 2.4rem; line-height: 2.4rem; }
+.gh-calendar .react-datepicker__day {
+  width: 2.4rem; line-height: 2.4rem; margin: .15rem 0; border-radius: 9999px; color: #5A3E2B;
+}
+.gh-calendar .react-datepicker__day:hover { background: #E8F0DF; }
+.gh-calendar .react-datepicker__day--keyboard-selected { background: transparent; }
+.gh-calendar .react-datepicker__day--today { font-weight: 700; box-shadow: inset 0 0 0 1.5px #87A96B; }
+.gh-calendar .react-datepicker__day--selected,
+.gh-calendar .react-datepicker__day--selected:hover,
+.gh-calendar .react-datepicker__day--keyboard-selected.react-datepicker__day--selected {
+  background: #D5851F; color: #fff;
+}
+.gh-calendar .react-datepicker__day--disabled { color: #cfc6b6; cursor: not-allowed; }
+.gh-calendar .react-datepicker__day--disabled:hover { background: transparent; }
+.gh-calendar .react-datepicker__day.booked-day {
+  background: #F3EEE4; color: #b9ae9a; text-decoration: line-through;
+}
+.gh-calendar .react-datepicker__navigation-icon::before { border-color: #5A3E2B; }
+
+/* ---------- Leaflet ---------- */
+.leaflet-container { font-family: inherit; }
+.leaflet-popup-content-wrapper { border-radius: 1rem; box-shadow: 0 10px 30px rgba(90, 62, 43, .25); }
+.leaflet-popup-content { margin: 14px 16px; }
+.gh-pin { filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .3)); }
