@@ -1,10 +1,12 @@
 import { useState, useContext, useEffect, useRef } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import Icon from './Icons';
 import logoIcon from '../assets/logo-icon.png';
 
 export default function Navbar({ onOpenLogin, onOpenProfile, onOpenMap }) {
   const { user, logout } = useContext(AuthContext);
+  const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
 
@@ -23,12 +25,12 @@ export default function Navbar({ onOpenLogin, onOpenProfile, onOpenMap }) {
   return (
     <header className="sticky top-0 z-40 border-b border-walnut/5 bg-cream/90 backdrop-blur">
       <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-6">
-        <a href="/" className="flex items-center gap-3" aria-label="GatherHall home">
+        <Link to="/" className="flex items-center gap-3" aria-label="GatherHall home">
           <img src={logoIcon} alt="GatherHall logo" className="h-10 w-auto" />
           <span className="font-serif text-3xl font-bold tracking-tight text-walnut">
             Gather<span className="text-glow">Hall</span>
           </span>
-        </a>
+        </Link>
 
         <div className="flex items-center gap-3">
           <button
@@ -61,10 +63,18 @@ export default function Navbar({ onOpenLogin, onOpenProfile, onOpenMap }) {
                       <p className="text-xs text-walnut/60">Signed in as</p>
                       <p className="truncate font-semibold text-walnut">{user.full_name || user.email}</p>
                     </div>
+                    {user.role === 'ADMIN' && (
+                      <button onClick={choose(() => navigate('/admin'))} className="flex w-full items-center gap-3 px-4 py-3 text-left font-semibold text-glow-dark transition hover:bg-glow-light">
+                        <Icon name="building" className="h-4 w-4" /> Admin Console
+                      </button>
+                    )}
+                    <button onClick={choose(() => navigate('/dashboard'))} className="flex w-full items-center gap-3 px-4 py-3 text-left font-semibold text-walnut transition hover:bg-sage-light">
+                      <Icon name="calendar" className="h-4 w-4 text-sage-dark" /> My Dashboard
+                    </button>
                     <button onClick={choose(onOpenProfile)} className="flex w-full items-center gap-3 px-4 py-3 text-left text-walnut transition hover:bg-sage-light">
                       <Icon name="edit" className="h-4 w-4 text-sage-dark" /> Edit profile
                     </button>
-                    <button onClick={choose(logout)} className="flex w-full items-center gap-3 px-4 py-3 text-left text-walnut transition hover:bg-sage-light">
+                    <button onClick={choose(() => { navigate('/'); logout(); })} className="flex w-full items-center gap-3 px-4 py-3 text-left text-walnut transition hover:bg-sage-light">
                       <Icon name="logout" className="h-4 w-4 text-sage-dark" /> Log out
                     </button>
                   </>

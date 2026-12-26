@@ -1,20 +1,21 @@
-import React, { createContext, useState, useEffect } from 'react';
+import { createContext, useState } from 'react';
 
 export const AuthContext = createContext();
 
-export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [token, setToken] = useState(null);
+// Read the saved session synchronously so protected pages don't flash a redirect on refresh
+function loadSession() {
+  try {
+    const user = JSON.parse(localStorage.getItem('user'));
+    const token = localStorage.getItem('token');
+    return user && token ? { user, token } : { user: null, token: null };
+  } catch {
+    return { user: null, token: null };
+  }
+}
 
-  useEffect(() => {
-    const savedUser = localStorage.getItem('user');
-    const savedToken = localStorage.getItem('token');
-    
-    if (savedUser && savedToken) {
-      setUser(JSON.parse(savedUser));
-      setToken(savedToken);
-    }
-  }, []);
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(() => loadSession().user);
+  const [token, setToken] = useState(() => loadSession().token);
 
   const login = (userData, jwtToken) => {
     setUser(userData);
@@ -30,7 +31,7 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('token');
   };
 
-  // NEW: Function to instantly update the user's name in memory
+  // Instantly update the user's name in memory
   const updateUserName = (newName) => {
     const updatedUser = { ...user, full_name: newName };
     setUser(updatedUser);

@@ -150,71 +150,12 @@ app.get('/api/halls', async (req, res) => {
         res.status(500).json({ error: "Failed to fetch halls from the database" });
     }
 });
-// --- GET BOOKED DATES FOR A SPECIFIC HALL ---
-app.get('/api/bookings/:hallId', async (req, res) => {
-  const { hallId } = req.params;
-  try {
-    const [bookings] = await db.query(
-      'SELECT booking_date FROM bookings WHERE hall_id = ? AND status = "booked"', 
-      [hallId]
-    );
-    
-    // FIX: Extract dates using local timezone methods to prevent the UTC shift bug
-    const bookedDates = bookings.map(b => {
-      const d = b.booking_date;
-      const year = d.getFullYear();
-      const month = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      return `${year}-${month}-${day}`;
-    });
-    
-    res.json(bookedDates);
-  } catch (error) {
-    console.error("Database error:", error);
-    res.status(500).json({ error: "Failed to fetch bookings" });
-  }
-});
-// --- CREATE A BOOKING (With Concurrency Locks) ---
-app.post('/api/bookings', async (req, res) => {
-  const { hall_id, customer_name, booking_date } = req.body;
+// --- BOOKINGS, PAYMENTS & CANCELLATIONS (Week 5) ---
+// Replaces the old GET /api/bookings/:hallId and POST /api/bookings routes
+require('./routes/bookings')(app, db, authenticateToken);
 
-  // 1. Get a dedicated connection from the pool for our transaction
-  const connection = await db.getConnection();
-
-  try {
-    // 2. Start the transaction (Locks the rows we interact with)
-    await connection.beginTransaction();
-
-    // 3. Concurrency Check: Is the date already booked?
-    // 'FOR UPDATE' locks the check so no one else can book it simultaneously
-    const [existing] = await connection.query(
-      'SELECT id FROM bookings WHERE hall_id = ? AND booking_date = ? AND status = "booked" FOR UPDATE',
-      [hall_id, booking_date]
-    );
-
-    if (existing.length > 0) {
-      await connection.rollback(); // Cancel the transaction
-      return res.status(409).json({ error: "Sorry, this date was just booked by someone else!" });
-    }
-
-    // 4. If the date is free, insert the new booking
-    await connection.query(
-      'INSERT INTO bookings (hall_id, customer_name, booking_date) VALUES (?, ?, ?)',
-      [hall_id, customer_name, booking_date]
-    );
-
-    // 5. Save changes permanently and release the locks
-    await connection.commit();
-    res.status(201).json({ message: "Booking confirmed successfully!" });
-
-  } catch (error) {
-    await connection.rollback(); // If anything fails, undo everything
-    console.error("Booking transaction error:", error);
-    res.status(500).json({ error: "Failed to process booking" });
-  } finally {
-    connection.release(); // Return the connection to the pool
-  }
-});
+// --- ADMIN DASHBOARD (Week 6) ---
+require('./routes/admin')(app, db, authenticateToken, verifyAdmin);
 
 // Import your new email service at the top of server.js (under the other requires)
 const { sendOTPEmail } = require('./utils/emailService');
