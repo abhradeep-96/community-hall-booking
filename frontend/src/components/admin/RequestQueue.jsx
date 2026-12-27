@@ -197,7 +197,7 @@ export default function RequestQueue() {
                         <textarea
                           id={`reason-${b.id}`} rows={2} maxLength={255} value={reason} onChange={(e) => setReason(e.target.value)}
                           placeholder="e.g. Hall is reserved for an official event"
-                          className="field-input !rounded-xl !px-3 !py-2 text-sm"
+                          className="field-input !rounded-xl !px-3 !py-2 text-base sm:text-sm"
                         />
                         {b.payment_status === 'paid' && <p className="mt-1 text-xs text-walnut/60">The advance will be marked for refund.</p>}
                         <div className="mt-2 flex gap-2">

@@ -39,9 +39,9 @@
 }
 .gh-calendar .react-datepicker__day-names,
 .gh-calendar .react-datepicker__week { display: flex; justify-content: space-around; }
-.gh-calendar .react-datepicker__day-name { color: #6B8E4E; font-weight: 600; width: 2.4rem; line-height: 2.4rem; }
+.gh-calendar .react-datepicker__day-name { color: #6B8E4E; font-weight: 600; width: 13%; max-width: 2.4rem; line-height: 2.4rem; }
 .gh-calendar .react-datepicker__day {
-  width: 2.4rem; line-height: 2.4rem; margin: .15rem 0; border-radius: 9999px; color: #5A3E2B;
+  width: 13%; max-width: 2.4rem; line-height: 2.4rem; margin: .15rem 0; border-radius: 9999px; color: #5A3E2B;
 }
 .gh-calendar .react-datepicker__day:hover { background: #E8F0DF; }
 .gh-calendar .react-datepicker__day--keyboard-selected { background: transparent; }

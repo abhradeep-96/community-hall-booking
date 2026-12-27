@@ -39,6 +39,7 @@ const sendOTPEmail = async (recipientEmail, otpCode) => {
 /* ------------------------------------------------------------------ */
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const METHOD_LABEL = { cash: 'cash', upi: 'UPI', card: 'card', other: 'another method' };
 const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
 const longDate = (ymd) => {
@@ -52,7 +53,7 @@ const time12 = (t) => {
 };
 
 // booking: { id, hall_name, booking_date (YYYY-MM-DD), start_time, end_time, guests, total_amount, advance_amount, name }
-// extra:   { reason, refund }
+// extra:   { reason, refund, balance, method }
 function buildStatusEmail(kind, booking, extra = {}) {
     const b = booking;
     const name = esc(b.name || 'there');
@@ -84,6 +85,16 @@ function buildStatusEmail(kind, booking, extra = {}) {
                 extra.reason ? `Reason: <strong>${esc(extra.reason)}</strong>` : '',
                 extra.refund ? `Your advance of <strong>${rupees(b.advance_amount)}</strong> will be refunded.` : '',
                 'You are welcome to choose another date or hall.',
+            ],
+        },
+        paid_in_full: {
+            subject: `Payment received in full - ${b.hall_name}`,
+            color: '#6B8E4E',
+            heading: 'Full payment received',
+            lines: [
+                `Thank you, ${name}! We have received the balance of <strong>${rupees(extra.balance)}</strong> (${esc(METHOD_LABEL[extra.method] || 'paid at the venue')}) for your booking.`,
+                `Your booking is now <strong>paid in full</strong>: total ${rupees(b.total_amount)}, made up of ${rupees(b.advance_amount)} paid online and ${rupees(extra.balance)} at the venue.`,
+                'Your updated receipt is ready in your dashboard under Upcoming Reservations, where you can download it.',
             ],
         },
         expired: {

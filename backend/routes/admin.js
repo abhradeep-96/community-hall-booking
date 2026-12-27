@@ -150,7 +150,12 @@ function registerAdminRoutes(app, db, authenticateToken, verifyAdmin) {
     if (!BALANCE_METHODS.includes(method)) return res.status(400).json({ error: 'Please choose how the balance was paid.' });
     try {
       const [rows] = await db.query(
-        'SELECT id, status, payment_status, total_amount, advance_amount, balance_received_at FROM bookings WHERE id = ?', [id]
+        `SELECT b.id, b.status, b.payment_status, b.booking_date, b.start_time, b.end_time, b.guests,
+                b.total_amount, b.advance_amount, b.balance_received_at, h.name AS hall_name, u.email,
+                COALESCE(u.full_name, b.customer_name) AS name
+           FROM bookings b JOIN halls h ON h.id = b.hall_id LEFT JOIN users u ON u.id = b.user_id
+          WHERE b.id = ?`,
+        [id]
       );
       const b = rows[0];
       if (!b) return res.status(404).json({ error: 'Booking not found.' });
@@ -164,7 +169,9 @@ function registerAdminRoutes(app, db, authenticateToken, verifyAdmin) {
         [method, id]
       );
       if (result.affectedRows === 0) return res.status(409).json({ error: 'This booking was just updated by someone else.' });
-      res.json({ message: 'Balance recorded as received.' });
+      const balance = num(b.total_amount) - num(b.advance_amount);
+      sendBookingStatusEmail(b.email, 'paid_in_full', { ...b, booking_date: ymd(b.booking_date) }, { balance, method }); // async alert
+      res.json({ message: 'Balance recorded as received. The citizen has been emailed a confirmation.' });
     } catch (error) {
       console.error('Balance error:', error);
       res.status(500).json({ error: 'Failed to record the balance. Did you run node migrate-balance.js?' });
@@ -268,7 +275,8 @@ function registerAdminRoutes(app, db, authenticateToken, verifyAdmin) {
     try {
       await connection.beginTransaction();
 
-      const [halls] = await connection.query('SELECT id FROM halls WHERE id = ?', [hall_id]);
+      // Lock the hall row first: bookings for this hall wait until this block is saved
+      const [halls] = await connection.query('SELECT id FROM halls WHERE id = ? FOR UPDATE', [hall_id]);
       if (halls.length === 0) { await connection.rollback(); return res.status(404).json({ error: 'Hall not found.' }); }
 
       // Lock any live bookings in the range. If there are some, the admin must deal with them first.

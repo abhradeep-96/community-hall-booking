@@ -72,7 +72,7 @@ export default function Analytics() {
           <div className="flex h-48 items-end gap-3">
             {monthly.map((m) => (
               <div key={m.month} className="flex h-full flex-1 flex-col items-center justify-end">
-                <span className="mb-1 text-xs font-semibold text-walnut">{m.revenue > 0 ? formatPrice(m.revenue) : ''}</span>
+                <span className="mb-1 hidden text-xs font-semibold text-walnut sm:block">{m.revenue > 0 ? formatPrice(m.revenue) : ''}</span>
                 <div className="w-full rounded-t-lg bg-gradient-to-t from-glow to-glow/60 transition-all" style={{ height: `${Math.max((m.revenue / maxRevenue) * 100, m.revenue > 0 ? 4 : 1)}%` }} title={formatPrice(m.revenue)} />
               </div>
             ))}

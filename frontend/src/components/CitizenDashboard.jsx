@@ -136,7 +136,7 @@ export default function CitizenDashboard() {
         {/* Header */}
         <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
-            <h1 className="font-serif text-4xl font-bold text-walnut">Hello, {firstName}</h1>
+            <h1 className="font-serif text-3xl font-bold text-walnut sm:text-4xl">Hello, {firstName}</h1>
             <p className="mt-1 text-walnut/70">Track your requests, manage upcoming events and review your booking history.</p>
           </div>
           <Link to="/" className="self-start rounded-full bg-glow px-6 py-3 font-bold text-white shadow-lg shadow-glow/30 transition hover:bg-glow-dark md:self-auto">

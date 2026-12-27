@@ -17,9 +17,9 @@ function Tracker({ booking }) {
     },
   ];
   return (
-    <ol className="mt-4 flex items-center">
+    <ol className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
       {steps.map((s, i) => (
-        <li key={s.label} className="flex flex-1 items-center last:flex-none">
+        <li key={s.label} className="flex items-center sm:flex-1 sm:last:flex-none">
           <span className="flex items-center gap-2">
             <span
               className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
@@ -30,7 +30,7 @@ function Tracker({ booking }) {
             </span>
             <span className={`text-xs font-semibold ${s.done ? 'text-walnut' : 'text-walnut/50'}`}>{s.label}</span>
           </span>
-          {i < steps.length - 1 && <span className={`mx-2 h-0.5 flex-1 ${s.done ? 'bg-sage' : 'bg-walnut/10'}`} />}
+          {i < steps.length - 1 && <span className={`mx-2 hidden h-0.5 flex-1 sm:block ${s.done ? 'bg-sage' : 'bg-walnut/10'}`} />}
         </li>
       ))}
     </ol>
@@ -87,7 +87,7 @@ export default function BookingCard({ booking: b, busy, onCancel, onPay, onDownl
         </p>
       )}
 
-      <div className="mt-4 flex items-end justify-between border-t border-walnut/10 pt-3">
+      <div className="mt-4 flex items-end justify-between gap-3 border-t border-walnut/10 pt-3">
         <div>
           <p className="text-xs text-walnut/50">Total</p>
           <p className="text-lg font-bold text-walnut">{formatPrice(b.total_amount)}</p>

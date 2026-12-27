@@ -24,15 +24,15 @@ export default function Navbar({ onOpenLogin, onOpenProfile, onOpenMap }) {
 
   return (
     <header className="sticky top-0 z-40 border-b border-walnut/5 bg-cream/90 backdrop-blur">
-      <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-6">
-        <Link to="/" className="flex items-center gap-3" aria-label="GatherHall home">
-          <img src={logoIcon} alt="GatherHall logo" className="h-10 w-auto" />
-          <span className="font-serif text-3xl font-bold tracking-tight text-walnut">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:h-20 sm:px-6">
+        <Link to="/" className="flex items-center gap-2 sm:gap-3" aria-label="GatherHall home">
+          <img src={logoIcon} alt="GatherHall logo" className="h-8 w-auto sm:h-10" />
+          <span className="font-serif text-2xl font-bold tracking-tight text-walnut sm:text-3xl">
             Gather<span className="text-glow">Hall</span>
           </span>
         </Link>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-1 sm:gap-3">
           <button
             onClick={onOpenMap}
             title="View halls on map"
@@ -47,7 +47,7 @@ export default function Navbar({ onOpenLogin, onOpenProfile, onOpenMap }) {
               onClick={() => setMenuOpen((o) => !o)}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              className="flex items-center gap-3 rounded-full border border-walnut/20 bg-white py-2 pl-4 pr-2 text-walnut shadow-sm transition hover:shadow-md"
+              className="flex items-center gap-2 rounded-full border border-walnut/20 bg-white py-1.5 pl-3 pr-1.5 text-walnut shadow-sm transition hover:shadow-md sm:gap-3 sm:py-2 sm:pl-4 sm:pr-2"
             >
               <Icon name="menu" className="h-5 w-5" />
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-sage font-bold text-white">

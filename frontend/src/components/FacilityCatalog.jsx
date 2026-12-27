@@ -72,10 +72,10 @@ export default function FacilityCatalog({ isMapOpen, onCloseMap }) {
       </section>
 
       {/* Hall grid */}
-      <main className="min-h-screen bg-gradient-to-br from-sage/20 via-cream to-glow/10 pb-16 pt-10">
+      <main className="min-h-screen bg-gradient-to-br from-sage/20 via-cream to-glow/10 pb-16 pt-8 sm:pt-10">
         <div className="mx-auto max-w-7xl px-6">
           <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-            <h2 className="font-serif text-4xl font-bold text-walnut">Available Halls for you</h2>
+            <h2 className="font-serif text-3xl font-bold text-walnut sm:text-4xl">Available Halls for you</h2>
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by capacity">
               <Icon name="users" className="h-5 w-5 text-sage-dark" />
               {CAPACITY_FILTERS.map((f) => (

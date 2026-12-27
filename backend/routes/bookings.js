@@ -98,9 +98,11 @@ function registerBookingRoutes(app, db, authenticateToken) {
     try {
       await connection.beginTransaction();
 
-      // Price and capacity come from the DB, never from the browser
+      // Price and capacity come from the DB, never from the browser.
+      // FOR UPDATE locks this hall's row, so booking requests (and admin date blocks) for the
+      // same hall are processed one at a time. That makes the checks below race-free.
       const [halls] = await connection.query(
-        'SELECT id, price_per_day, capacity FROM halls WHERE id = ? AND is_active = TRUE',
+        'SELECT id, price_per_day, capacity FROM halls WHERE id = ? AND is_active = TRUE FOR UPDATE',
         [hall_id]
       );
       if (halls.length === 0) {

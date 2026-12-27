@@ -8,7 +8,7 @@ export default function ModalShell({
   onClose,
   children,
   maxWidth = 'max-w-md',
-  bodyClass = 'p-8',
+  bodyClass = 'p-5 sm:p-8',
   headerClass = 'bg-walnut',
 }) {
   useEffect(() => {
@@ -24,16 +24,16 @@ export default function ModalShell({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-walnut-dark/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-walnut-dark/60 p-3 backdrop-blur-sm sm:p-4"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`flex max-h-[92vh] w-full ${maxWidth} animate-pop flex-col overflow-hidden rounded-3xl bg-white shadow-2xl`}
+        className={`flex max-h-[92dvh] w-full ${maxWidth} animate-pop flex-col overflow-hidden rounded-3xl bg-white shadow-2xl`}
       >
-        <div className={`relative shrink-0 overflow-hidden px-8 py-7 text-white ${headerClass}`}>
+        <div className={`relative shrink-0 overflow-hidden px-5 py-5 text-white sm:px-8 sm:py-7 ${headerClass}`}>
           <div className="absolute -right-10 -top-12 h-44 w-44 rounded-full bg-white/10" />
           <button
             onClick={onClose}
@@ -42,7 +42,7 @@ export default function ModalShell({
           >
             <Icon name="x" className="h-5 w-5" />
           </button>
-          <h3 className="relative pr-8 font-serif text-3xl font-bold">{title}</h3>
+          <h3 className="relative pr-8 font-serif text-2xl font-bold sm:text-3xl">{title}</h3>
           {subtitle && <p className="relative mt-1 text-white/80">{subtitle}</p>}
         </div>
         <div className={`overflow-y-auto ${bodyClass}`}>{children}</div>

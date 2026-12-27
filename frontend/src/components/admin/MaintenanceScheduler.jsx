@@ -139,7 +139,7 @@ export default function MaintenanceScheduler() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">
           <div>
             <label className="field-label"><Icon name="calendar" className="h-5 w-5" />From</label>
             <input type="date" className="field-input" min={todayYmd()} value={form.start_date} onChange={(e) => setForm((f) => ({ ...f, start_date: e.target.value, end_date: f.end_date && f.end_date < e.target.value ? e.target.value : f.end_date }))} required />

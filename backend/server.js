@@ -2,6 +2,8 @@ const express = require('express');
 const mysql = require('mysql2/promise'); // We use /promise so we can use async/await
 const cors = require('cors');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
+const { createLimiter } = require('./utils/rateLimit');
 require('dotenv').config();// Loads the variables from your .env file
 
 
@@ -61,14 +63,21 @@ const authenticateToken = (req, res, next) => {
     });
 };
 // --- TASK 4: VIP MIDDLEWARE (The Admin Bouncer) ---
-const verifyAdmin = (req, res, next) => {
-    // We can confidently check req.user because the first bouncer already verified the token
-    if (req.user.role !== 'ADMIN') {
-        return res.status(403).json({ error: "Access denied. Admins only." });
+const verifyAdmin = async (req, res, next) => {
+    try {
+        // The role inside the token can be up to 7 days old, so we double-check the database.
+        // This way a demoted or deleted admin loses access immediately.
+        const [rows] = await db.query('SELECT role FROM users WHERE id = ?', [req.user.id]);
+        if (rows.length === 0 || rows[0].role !== 'ADMIN') {
+            return res.status(403).json({ error: "Access denied. Admins only." });
+        }
+
+        // If they are an admin, open the door
+        next();
+    } catch (error) {
+        console.error('Admin check failed:', error);
+        res.status(500).json({ error: 'Could not verify your permissions.' });
     }
-    
-    // If they are an admin, open the door
-    next(); 
 };
 
 // --- PROTECTED ROUTE: Update Profile Name ---
@@ -160,8 +169,8 @@ require('./routes/admin')(app, db, authenticateToken, verifyAdmin);
 // Import your new email service at the top of server.js (under the other requires)
 const { sendOTPEmail } = require('./utils/emailService');
 
-// --- TEST ROUTE: Send a test email ---
-app.post('/api/test-email', async (req, res) => {
+// --- TEST ROUTE: Send a test email (admins only) ---
+app.post('/api/test-email', authenticateToken, verifyAdmin, async (req, res) => {
     // We are passing a fake OTP just to test the email delivery
     const emailSent = await sendOTPEmail(process.env.EMAIL_USER, "123456");
     
@@ -171,6 +180,12 @@ app.post('/api/test-email', async (req, res) => {
         res.status(500).json({ error: "Failed to send email. Check terminal for errors." });
     }
 });
+
+// --- LOGIN PROTECTION (Week 8) ---
+// Stops people from flooding an inbox with OTPs and from guessing the 6-digit code.
+const otpRequestLimiter = createLimiter({ max: 5, windowMs: 15 * 60 * 1000 });   // 5 OTP emails per address / 15 min
+const otpIpLimiter = createLimiter({ max: 30, windowMs: 15 * 60 * 1000 });       // 30 OTP emails per IP / 15 min
+const otpGuessLimiter = createLimiter({ max: 5, windowMs: 15 * 60 * 1000 });     // 5 wrong guesses per address / 15 min
 
 // --- 1. REQUEST OTP (Login Step 1) ---
 app.post('/api/auth/request-otp', async (req, res) => {
@@ -182,8 +197,12 @@ app.post('/api/auth/request-otp', async (req, res) => {
         return res.status(400).json({ error: "Please enter a valid email address." });
     }
 
-    // 1. Generate a random 6-digit OTP (e.g., 482910)
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+    if (!otpRequestLimiter.hit(email.toLowerCase()) || !otpIpLimiter.hit(req.ip)) {
+        return res.status(429).json({ error: "Too many OTP requests. Please wait a few minutes and try again." });
+    }
+
+    // 1. Generate a random 6-digit OTP (e.g., 482910) using a cryptographically secure generator
+    const otpCode = crypto.randomInt(100000, 1000000).toString();
 
     // 2. Calculate expiration time (10 minutes from right now)
     // MySQL requires dates in 'YYYY-MM-DD HH:MM:SS' format
@@ -218,11 +237,18 @@ app.post('/api/auth/verify-otp', async (req, res) => {
     const { email, otp } = req.body;
 
     try {
+        // Brute-force protection: after 5 wrong guesses the OTP is destroyed and a new one is required
+        if (otpGuessLimiter.isBlocked(email)) {
+            await db.query('DELETE FROM otps WHERE email = ?', [email]);
+            return res.status(429).json({ error: "Too many wrong attempts. Please wait a few minutes, then request a new OTP." });
+        }
+
         // 1. Look for the exact email and OTP match in the database
         const [rows] = await db.query('SELECT * FROM otps WHERE email = ? AND otp = ?', [email, otp]);
 
         // If no match is found, the OTP is wrong
         if (rows.length === 0) {
+            otpGuessLimiter.hit(email);
             return res.status(400).json({ error: "Invalid OTP" });
         }
 
@@ -231,11 +257,13 @@ app.post('/api/auth/verify-otp', async (req, res) => {
 
         // 2. Check if the 10-minute window has passed
         if (new Date(otpRecord.expires_at) < currentTime) {
+            otpGuessLimiter.hit(email);
             return res.status(400).json({ error: "OTP has expired. Please request a new one." });
         }
 
         // 3. OTP is valid! Delete it immediately so it can never be used again
         await db.query('DELETE FROM otps WHERE email = ?', [email]);
+        otpGuessLimiter.reset(email);
 
         // 4. Check if this citizen already exists in our main users table
         const [users] = await db.query('SELECT * FROM users WHERE email = ?', [email]);

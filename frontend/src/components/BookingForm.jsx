@@ -148,7 +148,7 @@ export default function BookingForm({ hall, onClose }) {
               </div>
             ))}
           </div>
-          <div className="flex gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row">
             <button onClick={() => { onClose(); navigate('/dashboard'); }} className="btn-primary !py-3 !text-base">
               Go to my dashboard
             </button>

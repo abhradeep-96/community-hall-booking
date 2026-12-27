@@ -22,7 +22,7 @@ export default function AdminDashboard() {
       <div className="mx-auto max-w-7xl px-6">
         <div className="mb-8">
           <p className="text-sm font-semibold uppercase tracking-wide text-glow-dark">Administrator</p>
-          <h1 className="font-serif text-4xl font-bold text-walnut">Admin Console</h1>
+          <h1 className="font-serif text-3xl font-bold text-walnut sm:text-4xl">Admin Console</h1>
           <p className="mt-1 text-walnut/70">
             Welcome, {user?.full_name || user?.email}. Manage requests, halls, blocked dates and see how the system is doing.
           </p>
