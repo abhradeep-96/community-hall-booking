@@ -22,3 +22,20 @@ export async function apiFetch(path, token, { method = 'GET', body } = {}) {
   }
   return data;
 }
+
+// Downloads a protected file (e.g. a PDF) with the user's token and saves it
+export async function downloadFile(path, token, filename) {
+  const res = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || 'The download failed. Please try again.');
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

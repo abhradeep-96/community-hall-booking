@@ -3,6 +3,8 @@
 //                       pending/approved -> cancelled     (citizen cancels)
 // Pending and approved bookings both HOLD the date, so nobody can double-book it.
 const crypto = require('crypto');
+const { buildPermitPdf, buildReceiptPdf, permitNumber, receiptNumber } = require('../utils/pdf');
+const { PAYMENT_TIMEOUT_MINUTES } = require('../utils/config');
 
 // "2026-10-30" in the server's local time (avoids the UTC date-shift bug)
 const ymd = (d) => {
@@ -31,11 +33,12 @@ function registerBookingRoutes(app, db, authenticateToken) {
     try {
       const [rows] = await db.query(
         `SELECT b.id, b.hall_id, h.name AS hall_name, b.booking_date, b.start_time, b.end_time,
-                b.guests, b.status, b.payment_status, b.total_amount, b.advance_amount, b.admin_note, b.created_at
+                b.guests, b.status, b.payment_status, b.total_amount, b.advance_amount, b.admin_note, b.balance_received_at, b.balance_method, b.created_at,
+                TIMESTAMPDIFF(SECOND, NOW(), DATE_ADD(b.created_at, INTERVAL ? MINUTE)) AS pay_seconds_left
            FROM bookings b JOIN halls h ON h.id = b.hall_id
           WHERE b.user_id = ?
           ORDER BY b.booking_date DESC, b.id DESC`,
-        [req.user.id]
+        [PAYMENT_TIMEOUT_MINUTES, req.user.id]
       );
       res.json(rows.map((r) => ({
         ...r,
@@ -220,12 +223,57 @@ function registerBookingRoutes(app, db, authenticateToken) {
     }
   });
 
+  // --- DIGITAL PERMIT / RECEIPT DOWNLOADS (owner only) ---
+  const loadOwnBooking = async (id, userId) => {
+    const [rows] = await db.query(
+      `SELECT b.id, b.status, b.payment_status, b.booking_date, b.start_time, b.end_time, b.guests,
+              b.total_amount, b.advance_amount, b.payment_ref, b.balance_received_at, b.balance_method,
+              h.name AS hall_name, u.full_name, u.email
+         FROM bookings b JOIN halls h ON h.id = b.hall_id LEFT JOIN users u ON u.id = b.user_id
+        WHERE b.id = ? AND b.user_id = ?`,
+      [id, userId]
+    );
+    return rows[0] ? { ...rows[0], booking_date: ymd(rows[0].booking_date) } : null;
+  };
+
+  const sendPdf = (res, doc, filename) => {
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    doc.pipe(res);
+  };
+
+  app.get('/api/bookings/:id/permit', authenticateToken, async (req, res) => {
+    try {
+      const booking = await loadOwnBooking(parseInt(req.params.id, 10), req.user.id);
+      if (!booking) return res.status(404).json({ error: 'Booking not found.' });
+      if (booking.status !== 'approved') return res.status(400).json({ error: 'A permit is available once your booking is approved.' });
+      sendPdf(res, buildPermitPdf(booking), `GatherHall-Permit-${permitNumber(booking)}.pdf`);
+    } catch (error) {
+      console.error('Permit error:', error);
+      res.status(500).json({ error: 'Could not create the permit.' });
+    }
+  });
+
+  app.get('/api/bookings/:id/receipt', authenticateToken, async (req, res) => {
+    try {
+      const booking = await loadOwnBooking(parseInt(req.params.id, 10), req.user.id);
+      if (!booking) return res.status(404).json({ error: 'Booking not found.' });
+      if (!['paid', 'refund_pending', 'refunded'].includes(booking.payment_status)) {
+        return res.status(400).json({ error: 'A receipt is available once the advance is paid.' });
+      }
+      sendPdf(res, buildReceiptPdf(booking), `GatherHall-Receipt-${receiptNumber(booking)}.pdf`);
+    } catch (error) {
+      console.error('Receipt error:', error);
+      res.status(500).json({ error: 'Could not create the receipt.' });
+    }
+  });
+
   // --- SELF-SERVICE CANCELLATION ---
   app.post('/api/bookings/:id/cancel', authenticateToken, async (req, res) => {
     const id = parseInt(req.params.id, 10);
     try {
       const [rows] = await db.query(
-        'SELECT id, status, payment_status, booking_date FROM bookings WHERE id = ? AND user_id = ?',
+        'SELECT id, status, payment_status, booking_date, balance_received_at FROM bookings WHERE id = ? AND user_id = ?',
         [id, req.user.id]
       );
       const booking = rows[0];
@@ -235,6 +283,9 @@ function registerBookingRoutes(app, db, authenticateToken) {
       }
       if (ymd(booking.booking_date) < todayYmd()) {
         return res.status(400).json({ error: 'Past bookings cannot be cancelled.' });
+      }
+      if (booking.balance_received_at) {
+        return res.status(400).json({ error: 'The balance has already been received. Please contact the hall management to cancel.' });
       }
 
       const refund = booking.payment_status === 'paid';

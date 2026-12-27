@@ -1,4 +1,5 @@
 import { useState, useEffect, useContext, useMemo, useCallback } from 'react';
+import { format } from 'date-fns';
 import { AuthContext } from '../../context/AuthContext';
 import Icon from '../Icons';
 import { apiFetch } from '../../utils/api';
@@ -10,9 +11,13 @@ const FILTERS = [
   { id: 'approved', label: 'Approved', test: (b) => b.status === 'approved' },
   { id: 'rejected', label: 'Rejected', test: (b) => b.status === 'rejected' },
   { id: 'cancelled', label: 'Cancelled', test: (b) => b.status === 'cancelled' },
+  { id: 'balance', label: 'Balance due', test: (b) => b.status === 'approved' && !b.balance_received_at && b.total_amount > b.advance_amount },
   { id: 'refunds', label: 'Refunds due', test: (b) => b.payment_status === 'refund_pending' },
   { id: 'all', label: 'All', test: () => true },
 ];
+
+const METHODS = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ['other', 'Other']];
+const METHOD_LABEL = Object.fromEntries(METHODS);
 
 const PAYMENT_BADGE = {
   paid: { label: 'Advance paid', cls: 'bg-sage-light text-sage-dark' },
@@ -30,6 +35,8 @@ export default function RequestQueue() {
   const [query, setQuery] = useState('');
   const [busyId, setBusyId] = useState(null);
   const [rejectingId, setRejectingId] = useState(null);
+  const [balanceFor, setBalanceFor] = useState(null);
+  const [method, setMethod] = useState('cash');
   const [reason, setReason] = useState('');
   const [notice, setNotice] = useState(null);
 
@@ -63,12 +70,13 @@ export default function RequestQueue() {
     return filter === 'pending' ? [...list].sort((a, b) => a.booking_date.localeCompare(b.booking_date)) : list;
   }, [bookings, filter, query]);
 
-  const act = async (b, action, body) => {
+  const act = async (b, action, body, httpMethod = 'POST') => {
     setBusyId(b.id);
     try {
-      const data = await apiFetch(`/api/admin/bookings/${b.id}/${action}`, token, { method: 'POST', body });
+      const data = await apiFetch(`/api/admin/bookings/${b.id}/${action}`, token, { method: httpMethod, body });
       setNotice({ type: 'success', text: data.message });
       setRejectingId(null);
+      setBalanceFor(null);
       setReason('');
       await load();
     } catch (err) {
@@ -149,6 +157,16 @@ export default function RequestQueue() {
                     <p className="text-sm text-walnut/80">
                       Total <span className="font-bold text-walnut">{formatPrice(b.total_amount)}</span> · Advance <span className="font-bold text-walnut">{formatPrice(b.advance_amount)}</span>
                     </p>
+                    {b.status === 'approved' && b.total_amount > b.advance_amount && (
+                      <p className="text-sm text-walnut/80">
+                        Balance <span className="font-bold text-walnut">{formatPrice(b.total_amount - b.advance_amount)}</span> ·{' '}
+                        {b.balance_received_at ? (
+                          <span className="font-semibold text-sage-dark">received ({METHOD_LABEL[b.balance_method] || 'paid'}, {format(new Date(b.balance_received_at), 'd MMM yyyy')})</span>
+                        ) : (
+                          <span className="font-semibold text-glow-dark">due at the venue</span>
+                        )}
+                      </p>
+                    )}
                     {b.admin_note && <p className="text-sm text-walnut/70"><span className="font-semibold">Note:</span> {b.admin_note}</p>}
                   </div>
 
@@ -189,6 +207,44 @@ export default function RequestQueue() {
                           <button onClick={() => setRejectingId(null)} className="flex-1 rounded-xl border border-walnut/20 py-2 text-sm font-semibold text-walnut hover:bg-white">Back</button>
                         </div>
                       </div>
+                    )}
+
+                    {b.status === 'approved' && b.total_amount > b.advance_amount && (
+                      b.balance_received_at ? (
+                        <button
+                          disabled={busy}
+                          onClick={() => act(b, 'balance', undefined, 'DELETE')}
+                          className="text-sm font-semibold text-walnut/60 underline transition hover:text-red-700 disabled:opacity-50"
+                        >
+                          Undo "balance received"
+                        </button>
+                      ) : balanceFor === b.id ? (
+                        <div className="rounded-xl bg-cream p-3">
+                          <p className="mb-2 text-xs font-semibold text-walnut/70">How was the {formatPrice(b.total_amount - b.advance_amount)} paid?</p>
+                          <div className="grid grid-cols-4 gap-1.5">
+                            {METHODS.map(([value, label]) => (
+                              <button
+                                key={value} type="button" onClick={() => setMethod(value)}
+                                className={`rounded-lg border py-1.5 text-xs font-semibold transition ${method === value ? 'border-walnut bg-walnut text-white' : 'border-walnut/20 bg-white text-walnut hover:border-sage'}`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="mt-2 flex gap-2">
+                            <button disabled={busy} onClick={() => act(b, 'balance', { method })} className="flex-1 rounded-xl bg-sage-dark py-2 text-sm font-bold text-white transition hover:bg-sage disabled:opacity-60">Confirm</button>
+                            <button onClick={() => setBalanceFor(null)} className="flex-1 rounded-xl border border-walnut/20 py-2 text-sm font-semibold text-walnut hover:bg-white">Back</button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          disabled={busy}
+                          onClick={() => { setBalanceFor(b.id); setMethod('cash'); }}
+                          className="rounded-xl bg-sage-dark py-2.5 text-sm font-bold text-white transition hover:bg-sage disabled:opacity-60"
+                        >
+                          Mark balance received
+                        </button>
+                      )
                     )}
 
                     {b.payment_status === 'refund_pending' && (

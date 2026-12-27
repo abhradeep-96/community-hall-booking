@@ -8,6 +8,7 @@ const PAYMENT_BADGE = {
   paid: { label: 'Paid', cls: 'bg-sage-light text-sage-dark' },
   refund_pending: { label: 'Refund due', cls: 'bg-red-50 text-red-700' },
   refunded: { label: 'Refunded', cls: 'bg-walnut/10 text-walnut/70' },
+  balance_received: { label: 'Received', cls: 'bg-sage-light text-sage-dark' },
 };
 
 const STATUS_BARS = [
@@ -55,8 +56,9 @@ export default function Analytics() {
 
   return (
     <section className="space-y-8">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Revenue collected" value={formatPrice(s.revenue_collected)} hint="Paid advances, minus refunds" accent="text-glow-dark" />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <Stat label="Revenue collected" value={formatPrice(s.revenue_collected)} hint={`${formatPrice(s.advance_collected)} advances + ${formatPrice(s.balance_collected)} balances`} accent="text-glow-dark" />
+        <Stat label="Balance outstanding" value={formatPrice(s.balance_outstanding)} hint="Approved bookings, due at the venue" />
         <Stat label="Approved bookings" value={s.approved} hint={`Worth ${formatPrice(s.approved_value)} in total`} />
         <Stat label="Pending requests" value={s.pending} hint="Waiting for a decision" />
         <Stat label="Refunds due" value={formatPrice(s.refunds_pending)} hint={`${formatPrice(s.refunded)} refunded so far`} accent={s.refunds_pending > 0 ? 'text-red-700' : undefined} />
@@ -138,7 +140,7 @@ export default function Analytics() {
       {/* Transactions */}
       <div className="rounded-2xl border border-walnut/10 bg-white p-6 shadow-sm">
         <h2 className="font-serif text-xl font-bold text-walnut">Transaction log</h2>
-        <p className="mb-4 text-sm text-walnut/60">Latest {transactions.length} advance payments</p>
+        <p className="mb-4 text-sm text-walnut/60">Latest {transactions.length} payments (online advances and balances received at the venue)</p>
         {transactions.length === 0 ? (
           <p className="py-8 text-center text-walnut/60">No payments yet.</p>
         ) : (
@@ -147,6 +149,7 @@ export default function Analytics() {
               <thead className="sticky top-0 bg-white">
                 <tr className="border-b border-walnut/10 text-walnut/60">
                   <th className="py-2 pr-4 font-semibold">Date</th>
+                  <th className="py-2 pr-4 font-semibold">Type</th>
                   <th className="py-2 pr-4 font-semibold">Booking</th>
                   <th className="py-2 pr-4 font-semibold">Citizen</th>
                   <th className="py-2 pr-4 font-semibold">Hall</th>
@@ -157,16 +160,17 @@ export default function Analytics() {
               </thead>
               <tbody>
                 {transactions.map((t) => {
-                  const badge = PAYMENT_BADGE[t.payment_status];
+                  const badge = PAYMENT_BADGE[t.status];
                   return (
-                    <tr key={t.booking_id} className="border-b border-walnut/5 last:border-0">
-                      <td className="whitespace-nowrap py-3 pr-4 text-walnut/70">{t.created_at ? format(new Date(t.created_at), 'd MMM yyyy') : '-'}</td>
+                    <tr key={`${t.kind}-${t.booking_id}`} className="border-b border-walnut/5 last:border-0">
+                      <td className="whitespace-nowrap py-3 pr-4 text-walnut/70">{t.occurred_at ? format(new Date(t.occurred_at), 'd MMM yyyy') : '-'}</td>
+                      <td className="py-3 pr-4">{t.kind}</td>
                       <td className="py-3 pr-4">#{t.booking_id}</td>
                       <td className="py-3 pr-4">{t.customer_name}</td>
                       <td className="py-3 pr-4">{t.hall_name}</td>
-                      <td className="py-3 pr-4 font-semibold">{formatPrice(t.advance_amount)}</td>
-                      <td className="py-3 pr-4"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${badge?.cls}`}>{badge?.label || t.payment_status}</span></td>
-                      <td className="py-3 font-mono text-xs text-walnut/60">{t.payment_ref || '-'}</td>
+                      <td className="py-3 pr-4 font-semibold">{formatPrice(t.amount)}</td>
+                      <td className="py-3 pr-4"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${badge?.cls}`}>{badge?.label || t.status}</span></td>
+                      <td className="py-3 font-mono text-xs text-walnut/60">{t.reference || '-'}</td>
                     </tr>
                   );
                 })}

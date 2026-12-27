@@ -37,12 +37,18 @@ function Tracker({ booking }) {
   );
 }
 
-export default function BookingCard({ booking: b, busy, onCancel, onPay }) {
+export default function BookingCard({ booking: b, busy, onCancel, onPay, onDownload }) {
   const [confirming, setConfirming] = useState(false);
   const status = displayStatus(b);
   const meta = STATUS_META[status] || STATUS_META.pending;
   const past = isPastDate(b.booking_date);
-  const canCancel = !past && (b.status === 'pending' || b.status === 'approved');
+  const canCancel = !past && (b.status === 'pending' || b.status === 'approved') && !b.balance_received_at;
+  const balance = Math.max(0, b.total_amount - b.advance_amount);
+  const balanceLine = b.status === 'approved' && balance > 0
+    ? (b.balance_received_at
+        ? { text: `Balance ${formatPrice(balance)} received`, cls: 'text-sage-dark' }
+        : { text: `Balance ${formatPrice(balance)} due at venue`, cls: 'text-glow-dark' })
+    : null;
   const needsPayment = !past && b.status === 'pending' && b.payment_status === 'unpaid';
   const showTracker = !past && ['pending', 'approved', 'rejected'].includes(b.status);
 
@@ -75,9 +81,9 @@ export default function BookingCard({ booking: b, busy, onCancel, onPay }) {
 
       {showTracker && <Tracker booking={b} />}
 
-      {b.status === 'rejected' && b.admin_note && (
-        <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
-          <span className="font-semibold">Reason from admin:</span> {b.admin_note}
+      {(b.status === 'rejected' || b.status === 'cancelled') && b.admin_note && (
+        <p className={`mt-4 rounded-xl px-3 py-2 text-sm ${b.status === 'rejected' ? 'bg-red-50 text-red-700' : 'bg-walnut/5 text-walnut/80'}`}>
+          <span className="font-semibold">{b.status === 'rejected' ? 'Reason from admin:' : 'Note:'}</span> {b.admin_note}
         </p>
       )}
 
@@ -86,11 +92,48 @@ export default function BookingCard({ booking: b, busy, onCancel, onPay }) {
           <p className="text-xs text-walnut/50">Total</p>
           <p className="text-lg font-bold text-walnut">{formatPrice(b.total_amount)}</p>
         </div>
-        {paymentLine && <p className={`text-sm font-semibold ${paymentLine.cls}`}>{paymentLine.text}</p>}
+        <div className="text-right">
+          {paymentLine && <p className={`text-sm font-semibold ${paymentLine.cls}`}>{paymentLine.text}</p>}
+          {balanceLine && <p className={`text-sm font-semibold ${balanceLine.cls}`}>{balanceLine.text}</p>}
+        </div>
       </div>
+
+      {b.status === 'approved' && b.balance_received_at && !past && (
+        <p className="mt-3 text-xs text-walnut/60">The balance has been received. To cancel this booking, please contact the hall management.</p>
+      )}
+
+      {(b.status === 'approved' || ['paid', 'refund_pending', 'refunded'].includes(b.payment_status)) && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {b.status === 'approved' && (
+            <button
+              disabled={busy}
+              onClick={() => onDownload('permit', b)}
+              className="flex items-center gap-2 rounded-xl bg-sage-dark px-4 py-2 text-sm font-bold text-white transition hover:bg-sage disabled:opacity-60"
+            >
+              <Icon name="download" className="h-4 w-4" /> Download permit
+            </button>
+          )}
+          {['paid', 'refund_pending', 'refunded'].includes(b.payment_status) && (
+            <button
+              disabled={busy}
+              onClick={() => onDownload('receipt', b)}
+              className="flex items-center gap-2 rounded-xl border border-walnut/20 px-4 py-2 text-sm font-semibold text-walnut transition hover:border-sage hover:bg-sage-light disabled:opacity-60"
+            >
+              <Icon name="download" className="h-4 w-4" /> Download receipt
+            </button>
+          )}
+        </div>
+      )}
 
       {(needsPayment || canCancel) && (
         <div className="mt-4">
+          {!confirming && needsPayment && b.pay_seconds_left != null && (
+            <p className="mb-2 text-xs font-semibold text-glow-dark">
+              {b.pay_seconds_left > 0
+                ? `Pay within ${Math.ceil(b.pay_seconds_left / 60)} min to keep this date.`
+                : 'The payment window has closed. This request will be released shortly.'}
+            </p>
+          )}
           {confirming ? (
             <div className="rounded-xl bg-cream p-3">
               <p className="text-sm text-walnut">

@@ -1,6 +1,8 @@
 // Week 6: administrator tools - request queue, inventory control, maintenance scheduler, analytics.
 // Every route here is protected by authenticateToken + verifyAdmin (role must be ADMIN).
 
+const { sendBookingStatusEmail } = require('../utils/emailService');
+
 const ymd = (d) => {
   if (typeof d === 'string') return d.slice(0, 10);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -51,7 +53,7 @@ function registerAdminRoutes(app, db, authenticateToken, verifyAdmin) {
       const [rows] = await db.query(
         `SELECT b.id, b.hall_id, h.name AS hall_name, b.customer_name, u.email AS customer_email,
                 b.booking_date, b.start_time, b.end_time, b.guests, b.status, b.payment_status,
-                b.total_amount, b.advance_amount, b.admin_note, b.created_at
+                b.total_amount, b.advance_amount, b.admin_note, b.balance_received_at, b.balance_method, b.created_at
            FROM bookings b
            JOIN halls h ON h.id = b.hall_id
            LEFT JOIN users u ON u.id = b.user_id
@@ -70,7 +72,14 @@ function registerAdminRoutes(app, db, authenticateToken, verifyAdmin) {
   });
 
   const loadBooking = async (id) => {
-    const [rows] = await db.query('SELECT id, status, payment_status, booking_date FROM bookings WHERE id = ?', [id]);
+    const [rows] = await db.query(
+      `SELECT b.id, b.status, b.payment_status, b.booking_date, b.start_time, b.end_time, b.guests,
+              b.total_amount, b.advance_amount, h.name AS hall_name, u.email,
+              COALESCE(u.full_name, b.customer_name) AS name
+         FROM bookings b JOIN halls h ON h.id = b.hall_id LEFT JOIN users u ON u.id = b.user_id
+        WHERE b.id = ?`,
+      [id]
+    );
     return rows[0];
   };
 
@@ -87,7 +96,8 @@ function registerAdminRoutes(app, db, authenticateToken, verifyAdmin) {
         "UPDATE bookings SET status = 'approved', admin_note = NULL WHERE id = ? AND status = 'pending'", [id]
       );
       if (result.affectedRows === 0) return res.status(409).json({ error: 'This request was just updated by someone else.' });
-      res.json({ message: 'Request approved.' });
+      sendBookingStatusEmail(booking.email, 'approved', { ...booking, booking_date: ymd(booking.booking_date) }); // async alert
+      res.json({ message: 'Request approved. The citizen has been emailed.' });
     } catch (error) {
       console.error('Approve error:', error);
       res.status(500).json({ error: 'Failed to approve the request.' });
@@ -109,7 +119,8 @@ function registerAdminRoutes(app, db, authenticateToken, verifyAdmin) {
         [reason || null, refund ? 'refund_pending' : booking.payment_status, id]
       );
       if (result.affectedRows === 0) return res.status(409).json({ error: 'This request was just updated by someone else.' });
-      res.json({ message: refund ? 'Request rejected. The advance is marked for refund.' : 'Request rejected.' });
+      sendBookingStatusEmail(booking.email, 'rejected', { ...booking, booking_date: ymd(booking.booking_date) }, { reason, refund }); // async alert
+      res.json({ message: refund ? 'Request rejected. The advance is marked for refund and the citizen was emailed.' : 'Request rejected. The citizen was emailed.' });
     } catch (error) {
       console.error('Reject error:', error);
       res.status(500).json({ error: 'Failed to reject the request.' });
@@ -127,6 +138,51 @@ function registerAdminRoutes(app, db, authenticateToken, verifyAdmin) {
     } catch (error) {
       console.error('Refund error:', error);
       res.status(500).json({ error: 'Failed to update the refund.' });
+    }
+  });
+
+  // The advance is paid online; the balance is collected at the venue and recorded here
+  const BALANCE_METHODS = ['cash', 'upi', 'card', 'other'];
+
+  app.post('/api/admin/bookings/:id/balance', ...guard, async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    const method = String(req.body.method || '');
+    if (!BALANCE_METHODS.includes(method)) return res.status(400).json({ error: 'Please choose how the balance was paid.' });
+    try {
+      const [rows] = await db.query(
+        'SELECT id, status, payment_status, total_amount, advance_amount, balance_received_at FROM bookings WHERE id = ?', [id]
+      );
+      const b = rows[0];
+      if (!b) return res.status(404).json({ error: 'Booking not found.' });
+      if (b.status !== 'approved') return res.status(400).json({ error: 'The balance can only be recorded for approved bookings.' });
+      if (b.payment_status !== 'paid') return res.status(400).json({ error: 'The advance has not been paid.' });
+      if (num(b.total_amount) - num(b.advance_amount) <= 0) return res.status(400).json({ error: 'There is no balance due for this booking.' });
+      if (b.balance_received_at) return res.status(400).json({ error: 'The balance is already recorded as received.' });
+
+      const [result] = await db.query(
+        "UPDATE bookings SET balance_received_at = NOW(), balance_method = ? WHERE id = ? AND status = 'approved' AND balance_received_at IS NULL",
+        [method, id]
+      );
+      if (result.affectedRows === 0) return res.status(409).json({ error: 'This booking was just updated by someone else.' });
+      res.json({ message: 'Balance recorded as received.' });
+    } catch (error) {
+      console.error('Balance error:', error);
+      res.status(500).json({ error: 'Failed to record the balance. Did you run node migrate-balance.js?' });
+    }
+  });
+
+  // Undo a mistaken "balance received"
+  app.delete('/api/admin/bookings/:id/balance', ...guard, async (req, res) => {
+    try {
+      const [result] = await db.query(
+        'UPDATE bookings SET balance_received_at = NULL, balance_method = NULL WHERE id = ? AND balance_received_at IS NOT NULL',
+        [parseInt(req.params.id, 10)]
+      );
+      if (result.affectedRows === 0) return res.status(400).json({ error: 'No received balance to undo for this booking.' });
+      res.json({ message: 'Balance marked as not received.' });
+    } catch (error) {
+      console.error('Undo balance error:', error);
+      res.status(500).json({ error: 'Failed to undo.' });
     }
   });
 
@@ -279,7 +335,9 @@ function registerAdminRoutes(app, db, authenticateToken, verifyAdmin) {
                 COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN advance_amount ELSE 0 END), 0) AS revenue_collected,
                 COALESCE(SUM(CASE WHEN payment_status = 'refund_pending' THEN advance_amount ELSE 0 END), 0) AS refunds_pending,
                 COALESCE(SUM(CASE WHEN payment_status = 'refunded' THEN advance_amount ELSE 0 END), 0) AS refunded,
-                COALESCE(SUM(CASE WHEN status = 'approved' THEN total_amount ELSE 0 END), 0) AS approved_value
+                COALESCE(SUM(CASE WHEN status = 'approved' THEN total_amount ELSE 0 END), 0) AS approved_value,
+                COALESCE(SUM(CASE WHEN balance_received_at IS NOT NULL THEN total_amount - advance_amount ELSE 0 END), 0) AS balance_collected,
+                COALESCE(SUM(CASE WHEN status = 'approved' AND payment_status = 'paid' AND balance_received_at IS NULL THEN total_amount - advance_amount ELSE 0 END), 0) AS balance_outstanding
            FROM bookings`
       );
 
@@ -287,7 +345,8 @@ function registerAdminRoutes(app, db, authenticateToken, verifyAdmin) {
         `SELECT h.id, h.name, h.is_active,
                 COUNT(CASE WHEN b.status = 'approved' THEN 1 END) AS approved_bookings,
                 COUNT(CASE WHEN b.status = 'pending' THEN 1 END) AS pending_bookings,
-                COALESCE(SUM(CASE WHEN b.payment_status = 'paid' THEN b.advance_amount ELSE 0 END), 0) AS revenue
+                COALESCE(SUM(CASE WHEN b.payment_status = 'paid' THEN b.advance_amount ELSE 0 END), 0)
+                  + COALESCE(SUM(CASE WHEN b.balance_received_at IS NOT NULL THEN b.total_amount - b.advance_amount ELSE 0 END), 0) AS revenue
            FROM halls h LEFT JOIN bookings b ON b.hall_id = h.id
           GROUP BY h.id, h.name, h.is_active
           ORDER BY revenue DESC, approved_bookings DESC`
@@ -315,7 +374,8 @@ function registerAdminRoutes(app, db, authenticateToken, verifyAdmin) {
       const first = new Date(); first.setDate(1); first.setMonth(first.getMonth() - 5);
       const [monthRows] = await db.query(
         `SELECT DATE_FORMAT(created_at, '%Y-%m') AS month, COUNT(*) AS bookings,
-                COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN advance_amount ELSE 0 END), 0) AS revenue
+                COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN advance_amount ELSE 0 END), 0)
+                  + COALESCE(SUM(CASE WHEN balance_received_at IS NOT NULL THEN total_amount - advance_amount ELSE 0 END), 0) AS revenue
            FROM bookings WHERE created_at >= ?
           GROUP BY DATE_FORMAT(created_at, '%Y-%m') ORDER BY month`,
         [`${ymd(first).slice(0, 8)}01`]
@@ -329,23 +389,30 @@ function registerAdminRoutes(app, db, authenticateToken, verifyAdmin) {
       }
 
       const [txRows] = await db.query(
-        `SELECT b.id AS booking_id, b.customer_name, h.name AS hall_name, b.advance_amount,
-                b.payment_status, b.payment_ref, b.created_at
-           FROM bookings b JOIN halls h ON h.id = b.hall_id
-          WHERE b.payment_status IN ('paid', 'refund_pending', 'refunded')
-          ORDER BY b.id DESC LIMIT 100`
+        `(SELECT b.id AS booking_id, b.customer_name, h.name AS hall_name, b.advance_amount AS amount,
+                 b.payment_status AS status, b.payment_ref AS reference, b.created_at AS occurred_at, 'Advance' AS kind
+            FROM bookings b JOIN halls h ON h.id = b.hall_id
+           WHERE b.payment_status IN ('paid', 'refund_pending', 'refunded'))
+         UNION ALL
+         (SELECT b.id, b.customer_name, h.name, b.total_amount - b.advance_amount,
+                 'balance_received', CONCAT('BAL-', b.id), b.balance_received_at, 'Balance'
+            FROM bookings b JOIN halls h ON h.id = b.hall_id
+           WHERE b.balance_received_at IS NOT NULL)
+         ORDER BY occurred_at DESC LIMIT 100`
       );
 
       res.json({
         summary: {
           total: num(s.total), pending: num(s.pending), approved: num(s.approved),
           rejected: num(s.rejected), cancelled: num(s.cancelled),
-          revenue_collected: num(s.revenue_collected), refunds_pending: num(s.refunds_pending),
-          refunded: num(s.refunded), approved_value: num(s.approved_value),
+          advance_collected: num(s.revenue_collected), balance_collected: num(s.balance_collected),
+          revenue_collected: num(s.revenue_collected) + num(s.balance_collected),
+          balance_outstanding: num(s.balance_outstanding),
+          refunds_pending: num(s.refunds_pending), refunded: num(s.refunded), approved_value: num(s.approved_value),
         },
         halls,
         monthly,
-        transactions: txRows.map((t) => ({ ...t, advance_amount: num(t.advance_amount) })),
+        transactions: txRows.map((t) => ({ ...t, amount: num(t.amount) })),
       });
     } catch (error) {
       console.error('Analytics error:', error);

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import BookingCard from './BookingCard';
 import Icon from './Icons';
-import { API, authHeaders } from '../utils/api';
+import { API, authHeaders, downloadFile } from '../utils/api';
 import { payAdvance } from '../utils/payment';
 import { fmtDate, displayStatus, isPastDate, STATUS_META } from '../utils/bookingHelpers';
 
@@ -58,6 +58,12 @@ export default function CitizenDashboard() {
 
   useEffect(() => { load(); }, [load]);
 
+  // Refresh every minute so auto-released requests and payment countdowns stay current
+  useEffect(() => {
+    const timer = setInterval(load, 60000);
+    return () => clearInterval(timer);
+  }, [load]);
+
   // Sort every booking into one of the three tabs
   const groups = useMemo(() => {
     const requests = [], upcoming = [], history = [];
@@ -91,6 +97,17 @@ export default function CitizenDashboard() {
       if (!res.ok) throw new Error(data.error || 'Could not cancel the booking.');
       setNotice({ type: 'success', text: data.message });
       await load();
+    } catch (err) {
+      setNotice({ type: 'error', text: err.message });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDownload = async (kind, b) => {
+    setBusyId(b.id);
+    try {
+      await downloadFile(`/api/bookings/${b.id}/${kind}`, token, `GatherHall-${kind}-${b.id}.pdf`);
     } catch (err) {
       setNotice({ type: 'error', text: err.message });
     } finally {
@@ -202,7 +219,7 @@ export default function CitizenDashboard() {
         ) : (
           <div className="grid gap-6 md:grid-cols-2">
             {visible.map((b) => (
-              <BookingCard key={b.id} booking={b} busy={busyId === b.id} onCancel={handleCancel} onPay={handlePay} />
+              <BookingCard key={b.id} booking={b} busy={busyId === b.id} onCancel={handleCancel} onPay={handlePay} onDownload={handleDownload} />
             ))}
           </div>
         )}

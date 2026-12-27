@@ -281,6 +281,9 @@ app.post('/api/auth/verify-otp', async (req, res) => {
     }
 });
 
+// --- SCHEDULED BACKGROUND TASKS (Week 7) ---
+require('./jobs/expireUnpaid')(db);
+
 // --- 4. START THE SERVER ---
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
